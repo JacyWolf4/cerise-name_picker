@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pick Your Character</title>
+    <!-- Importing a retro pixel font for the Undertale vibe -->
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <!-- Confetti library for the win state -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        body {
+            background-color: #121212;
+            color: white;
+            font-family: 'VT323', monospace;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        .header-container {
+            text-align: center;
+            margin-bottom: 30px;
+            min-height: 90px;
+        }
+
+        h1 {
+            font-size: 3rem;
+            margin: 0;
+            letter-spacing: 2px;
+            transition: opacity 0.5s;
+        }
+
+        #subtitle {
+            font-size: 1.8rem;
+            color: #888888;
+            margin-top: 5px;
+            margin-bottom: 0;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+
+        .character-container {
+            display: flex;
+            align-items: flex-end;
+            gap: 15px;
+            height: 300px;
+        }
+
+        .box {
+            width: 80px;
+            cursor: pointer;
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), filter 0.3s, opacity 0.5s;
+        }
+
+        .box:hover {
+            transform: scale(1.1) translateY(-10px);
+            filter: brightness(1.2);
+            border: 2px solid white;
+            box-sizing: border-box;
+        }
+
+        /* Recreating lengths and colors from the original screenshot */
+        .box-1 { background-color: #72b8cd; height: 180px; } /* Blue */
+        .box-2 { background-color: #42d983; height: 150px; } /* Green */
+        .box-3 { background-color: #ff0099; height: 230px; } /* Cerise */
+        .box-4 { background-color: #999999; height: 130px; } /* Grey */
+        .box-5 { background-color: #72b8cd; height: 185px; } /* Blue */
+
+        .box.dimmed {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Moves the box up to clear the typing bar */
+        .box.selected {
+            transform: scale(1.2) translateY(-120px);
+            border: 4px solid white;
+            box-shadow: 0 0 20px #ff0099;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* Name Entry Bar */
+        .name-bar {
+            position: fixed;
+            bottom: -250px; /* Hidden below screen initially */
+            left: 0;
+            width: 100%;
+            background-color: black;
+            border-top: 4px solid white;
+            padding: 40px 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: bottom 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 5;
+        }
+
+        .name-bar.visible {
+            bottom: 0;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        input {
+            background-color: black;
+            color: white;
+            border: 2px solid white;
+            padding: 10px;
+            font-family: 'VT323', monospace;
+            font-size: 1.5rem;
+            width: 300px;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: #ff0099;
+        }
+
+        button {
+            background-color: white;
+            color: black;
+            border: none;
+            padding: 10px 20px;
+            font-family: 'VT323', monospace;
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: #ff0099;
+            color: white;
+        }
+
+        #dialogue {
+            font-size: 2rem;
+            min-height: 40px;
+            margin: 0;
+            color: #ff0099; /* Default Cerise Pink */
+            transition: color 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header-container">
+        <h1 id="title">Pick Your Character</h1>
+        <p id="subtitle"></p>
+    </div>
+
+    <div class="character-container" id="charContainer">
+        <div class="box box-1"></div>
+        <div class="box box-2"></div>
+        <div class="box box-3" id="ceriseBox"></div>
+        <div class="box box-4"></div>
+        <div class="box box-5"></div>
+    </div>
+
+    <div class="name-bar" id="nameBar">
+        <div class="input-group">
+            <input type="text" id="nameInput" placeholder="Type your name..." autocomplete="off">
+            <button id="okBtn">OK</button>
+        </div>
+        <p id="dialogue"></p>
+    </div>
+
+    <script>
+        const boxes = document.querySelectorAll('.box');
+        const ceriseBox = document.getElementById('ceriseBox');
+        const nameBar = document.getElementById('nameBar');
+        const title = document.getElementById('title');
+        const subtitle = document.getElementById('subtitle');
+        const nameInput = document.getElementById('nameInput');
+        const okBtn = document.getElementById('okBtn');
+        const dialogue = document.getElementById('dialogue');
+
+        let isCharacterSelected = false;
+        let isGameLocked = false;
+
+        // Curse word dictionary
+        const curseWords = ["fuck", "shit", "bitch", "asshole", "cunt", "dick", "pussy", "bastard", "whore", "slut"];
+
+        // Color definitions for dialogue text based on square colors
+        const COLOR_CERISE = "#ff0099";
+        const COLOR_GREY   = "#999999";
+        const COLOR_GREEN  = "#42d983";
+        const COLOR_BLUE   = "#72b8cd";
+
+        // The Illusion of Free Choice
+        boxes.forEach(box => {
+            box.addEventListener('click', () => {
+                if (isCharacterSelected) return;
+                isCharacterSelected = true;
+
+                // Hide title and subtitle when choosing
+                title.style.opacity = '0';
+                subtitle.style.opacity = '0';
+
+                // Dim all boxes
+                boxes.forEach(b => {
+                    if (b !== ceriseBox) {
+                        b.classList.add('dimmed');
+                    }
+                });
+
+                // Force highlight Cerise
+                ceriseBox.classList.add('selected');
+
+                // Slide up name bar
+                setTimeout(() => {
+                    nameBar.classList.add('visible');
+                    nameInput.focus();
+                }, 800);
+            });
+        });
+
+        // Handle Name Checking
+        function checkName() {
+            if (isGameLocked) return;
+
+            let rawName = nameInput.value.trim();
+            let name = rawName.toLowerCase();
+            
+            if (name === "") return;
+
+            // Default color reset back to Cerise
+            dialogue.style.color = COLOR_CERISE;
+
+            // 1. Check for curse words (Revert game state)
+            if (curseWords.some(curse => name.includes(curse))) {
+                isCharacterSelected = false;
+
+                // Reset boxes
+                boxes.forEach(b => {
+                    b.classList.remove('dimmed');
+                    b.classList.remove('selected');
+                });
+
+                // Reset and retract name bar
+                nameBar.classList.remove('visible');
+                nameInput.value = "";
+                dialogue.innerText = "";
+
+                // Show title and sarcastic subtitle
+                title.style.opacity = '1';
+                subtitle.innerText = "veeerrryy matuuree";
+                subtitle.style.opacity = '1';
+                return;
+            }
+
+            // 2. Check for force quit (Jacy)
+            if (name === "jacy" || name === "jacywolf") {
+                window.location.href = "about:blank"; 
+                return;
+            }
+
+            // 3. Easter Egg Dictionary
+            switch (name) {
+                case "cerise":
+                    dialogue.innerText = "welcome back";
+                    isGameLocked = true; // Lock the game
+                    nameInput.disabled = true;
+                    okBtn.disabled = true;
+                    // Throw confetti
+                    confetti({
+                        particleCount: 150,
+                        spread: 70,
+                        origin: { y: 0.6 },
+                        colors: ['#ff0099', '#ffffff', '#ff99cc']
+                    });
+                    break;
+                case "grey":
+                    dialogue.style.color = COLOR_GREY;
+                    dialogue.innerText = "HOW DARE YOU THAT'S MY NAME!!!";
+                    break;
+                case "green":
+                    dialogue.style.color = COLOR_GREEN;
+                    dialogue.innerText = "very funny... i'll get you in your sleep";
+                    break;
+                case "yah":
+                case "yah silver":
+                    dialogue.style.color = COLOR_BLUE;
+                    dialogue.innerText = "YAH!!!";
+                    break;
+                case "uh":
+                case "uh silver":
+                    dialogue.style.color = COLOR_BLUE;
+                    dialogue.innerText = "UH!!!";
+                    break;
+                case "yellow":
+                    dialogue.innerText = "ew that farting worm?";
+                    break;
+                case "red":
+                    dialogue.innerText = "that worm that has anger issue?";
+                    break;
+                case "pink":
+                    dialogue.innerText = "close enough, but my colour is hotter than that";
+                    break;
+                case "black":
+                    dialogue.innerText = "yea i wish im strong like him";
+                    break;
+                case "brown":
+                    dialogue.innerText = "ewwww";
+                    break;
+                case "violet":
+                    dialogue.innerText = "i mean it is somewhat purple, but im closer to pink";
+                    break;
+                case "rainbow":
+                    dialogue.innerText = "i mean i kind of wish im strong like him too?";
+                    break;
+                case "prism":
+                    dialogue.innerText = "nope, not even like him";
+                    break;
+                case "prussian":
+                    dialogue.innerText = "ugh... nagging bird...";
+                    break;
+                case "maroon":
+                    dialogue.innerText = "funny fella i like him";
+                    break;
+                case "cocoa":
+                    dialogue.innerText = "well im flattered but im not as pretty as her";
+                    break;
+                case "ivory":
+                    dialogue.innerText = "that poor guy, or was he really poor he win cocoa";
+                    break;
+                case "malt":
+                    dialogue.innerText = "...";
+                    break;
+                case "cream":
+                case "caramel":
+                    dialogue.innerText = "you're close to choose the right name";
+                    break;
+                default:
+                    dialogue.innerText = "who?";
+                    break;
+            }
+        }
+
+        // Event listeners for submitting the name
+        okBtn.addEventListener('click', checkName);
+        nameInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                checkName();
+            }
+        });
+    </script>
+</body>
+</html>
